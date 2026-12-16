@@ -341,7 +341,6 @@ set(MONAD_PCH_HEADERS
     "$<$<COMPILE_LANGUAGE:CXX>:<string_view$<ANGLE-R>>"
     "$<$<COMPILE_LANGUAGE:CXX>:<array$<ANGLE-R>>"
     "$<$<COMPILE_LANGUAGE:CXX>:<utility$<ANGLE-R>>"
-    "$<$<COMPILE_LANGUAGE:CXX>:<evmc/evmc.h$<ANGLE-R>>"
 )
 
 # Apply PCH to the heaviest object libraries independently (REUSE_FROM cannot

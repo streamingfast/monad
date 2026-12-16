@@ -11,7 +11,7 @@ RUN if [ -n "${UBUNTU_MIRROR}" ]; then \
 
 COPY scripts/ubuntu-build/ /opt
 
-RUN apt-get update && \
+RUN apt-get -o Acquire::Retries=3 update && \
     apt-get upgrade -y && \
     /opt/install-boost.sh && \
     /opt/install-tools.sh && \
@@ -25,7 +25,7 @@ FROM base AS base_rust
 ARG GCC_VERSION
 ENV CC=gcc-${GCC_VERSION} CXX=g++-${GCC_VERSION}
 
-RUN apt-get update && \
+RUN apt-get -o Acquire::Retries=3 update && \
     apt-get install -y gcc rustup && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* && \
@@ -37,7 +37,7 @@ RUN RUSTFLAGS="-C linker=${CC}" cargo install cargo-shear@1.9.1
 
 FROM base AS base_vm_test
 
-RUN apt-get update && \
+RUN apt-get -o Acquire::Retries=3 update && \
     apt-get install -y opam && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* && \
@@ -111,7 +111,7 @@ RUN --mount=type=secret,id=actions_results_url \
       export ACTIONS_RUNTIME_TOKEN=$(cat /run/secrets/actions_runtime_token); \
       export ACTIONS_CACHE_SERVICE_V2=$(cat /run/secrets/actions_cache_service_v2); \
       sccache --start-server; \
-      ./scripts/build.sh; \
+      ./scripts/build.sh || exit 1; \
       sccache --show-stats; \
       sccache --show-stats | awk '\
         /^Cache misses/ && !m { m = $NF } \
