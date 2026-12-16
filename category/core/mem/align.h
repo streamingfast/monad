@@ -21,36 +21,14 @@
  * Utilities for manually aligning sizes and addresses
  */
 
-// TODO(ken): <stdbit.h> is not in C++ until C++26 (P3370), for now we have
-//  to work around this until we're ready to support -std=c++26 when this
-//  C header is included by C++ translation units
-#ifdef __cplusplus
-    #include <bit>
-#else
-    #ifdef __APPLE__
-        #define stdc_bit_ceil(x) (1ULL << (64 - __builtin_clzll((x) - 1)))
-        #define stdc_has_single_bit(x) (__builtin_popcountll(x) == 1)
-    #else
-        #include <stdbit.h>
-    #endif
-#endif
-
+#include <stdbit.h>
 #include <stddef.h>
 
 #include <category/core/assert.h>
 
-#ifdef __cplusplus
-[[gnu::always_inline]] static inline size_t
-monad_round_size_to_align(size_t const size, size_t const align)
-{
-    MONAD_ASSERT(std::has_single_bit(align));
-    return (size + align - 1) & ~(align - 1);
-}
-#else
 [[gnu::always_inline]] static inline size_t
 monad_round_size_to_align(size_t const size, size_t const align)
 {
     MONAD_ASSERT(stdc_has_single_bit(align));
     return (size + align - 1) & ~(align - 1);
 }
-#endif

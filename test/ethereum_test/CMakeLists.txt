@@ -60,18 +60,8 @@ add_test_fixtures(
 
 add_test_fixtures(
   MonadSpecTestFixtures
-  "https://github.com/monad-developers/execution-specs/releases/download/tests-monad@v1.2.2/fixtures_monad.tar.gz"
-  c96c822d2e187e9168aa20f2c158c8a2de96ea076f6e6c473a1b6d3fc5c064df)
-
-add_test_fixtures(
-  MonadAmsterdamSpecTestFixtures
-  "https://github.com/monad-developers/execution-specs/releases/download/tests-monad_amsterdam@v0.2.0/fixtures_monad_amsterdam.tar.gz"
-  20b2a55f49a4b777f1abc6c196dc0afad22475b0ac598a39cc94fc598e22619d)
-
-add_test_fixtures(
-  MonadEip7981SpecTestFixtures
-  "https://github.com/monad-developers/execution-specs/releases/download/tests-monad_eip7981@v0.1.0/fixtures_monad_eip7981.tar.gz"
-  d624ec9c38c945c48f43ffb229c0a963660b8506d5bf4fe8068e13df4fdf0b8d)
+  "https://github.com/monad-developers/execution-specs/releases/download/tests-monad@v1.3.0/fixtures_monad.tar.gz"
+  a19da286fec086ecd82ce06057e0afa3219d4f28bc1e07a3adffad2e1bd4757e)
 
 add_executable(monad-ethereum-test)
 target_link_libraries(monad-ethereum-test PRIVATE GTest::gtest monad-test-utils)
@@ -156,23 +146,7 @@ add_monad_test(FORK MONAD_EIGHT)
 add_monad_test(FORK MONAD_NINE)
 add_monad_test(FORK MONAD_TEN)
 
-# MONAD_NEXT Amsterdam spec tests, from a separate fixtures release. While the
-# whole suite is excluded (see the exclusion file), the runner exits non-zero
-# via its "No tests were run" guard, so shard 0 is marked WILL_FAIL to keep
-# ctest green. WILL_FAIL is set only while the suite is fully excluded: once
-# individual tests are re-enabled by dropping entries from the exclusion list,
-# the job runs normally so real failures (and unexpected passes) surface.
-include(${CMAKE_CURRENT_SOURCE_DIR}/exclude/MONAD_NEXT_amsterdam.cmake)
-list(JOIN MONAD_NEXT_amsterdam_excluded_tests ":" TESTS_EXCLUDED)
-add_sharded_test(MONAD_NEXT_amsterdam_monad_ethereum_test
-                 COMMAND monad-ethereum-test --fork MONAD_NEXT
-                         --blockchain-tests ${CMAKE_BINARY_DIR}/src/MonadAmsterdamSpecTestFixtures/blockchain_tests
-                         --blockchain-tests ${CMAKE_BINARY_DIR}/src/MonadEip7981SpecTestFixtures/blockchain_tests
-                         --gtest_filter=-:${TESTS_EXCLUDED})
-if(MONAD_NEXT_amsterdam_excluded_tests STREQUAL "BlockchainTests.*")
-  set_tests_properties(MONAD_NEXT_amsterdam_monad_ethereum_test_0
-                       PROPERTIES WILL_FAIL TRUE)
-endif()
+add_monad_test(FORK MONAD_NEXT_AMSTERDAM)
 
 add_ethereum_test(FORK berlin)
 add_ethereum_test(FORK london)

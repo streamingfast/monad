@@ -28,11 +28,11 @@
 #include <category/execution/ethereum/core/units.hpp>
 #include <category/execution/ethereum/db/trie_db.hpp>
 #include <category/execution/ethereum/db/util.hpp>
-#include <category/execution/ethereum/evmc_host.hpp>
 #include <category/execution/ethereum/execute_transaction.hpp>
 #include <category/execution/ethereum/reserve_balance.hpp>
 #include <category/execution/ethereum/state2/block_state.hpp>
 #include <category/execution/ethereum/state3/state.hpp>
+#include <category/execution/ethereum/state_host.hpp>
 #include <category/execution/ethereum/trace/call_tracer.hpp>
 #include <category/execution/ethereum/trace/state_tracer.hpp>
 #include <category/execution/ethereum/tx_context.hpp>
@@ -43,6 +43,7 @@
 #include <category/execution/monad/reserve_balance/reserve_balance_contract.hpp>
 #include <category/vm/code.hpp>
 #include <category/vm/evm/explicit_traits.hpp>
+#include <category/vm/evm/message.hpp>
 #include <category/vm/evm/monad/revision.h>
 #include <category/vm/evm/opcodes.hpp>
 #include <category/vm/evm/traits.hpp>
@@ -52,7 +53,6 @@
 #include <test/vm/utils/test_message.hpp>
 
 #include <ankerl/unordered_dense.h>
-#include <evmc/evmc.h>
 
 #include <gtest/gtest.h>
 
@@ -116,7 +116,7 @@ struct ReserveBalanceEvm : public ReserveBalanceTest
         authorities};
 
     trace::StateTracer noop_state_tracer = std::monostate{};
-    EvmcHost<MonadTraits<MONAD_NEXT>> h{
+    StateHost<MonadTraits<MONAD_NEXT>> h{
         call_tracer,
         noop_state_tracer,
         EMPTY_TX_CONTEXT,
@@ -256,7 +256,7 @@ void run_dipped_into_reserve_test(
     vm::VM vm;
     BlockState bs{tdb, vm};
     NoopCallTracer call_tracer;
-    evmc_tx_context const tx_context{};
+    vm::TxContext const tx_context{};
     BlockHashBufferFinalized block_hash_buffer{};
 
     ASSERT_EQ(monad_default_max_reserve_balance_mon(traits::monad_rev()), 10);
@@ -326,7 +326,7 @@ void run_dipped_into_reserve_test(
         State state{bs, Incarnation{1, 1}};
         trace::StateTracer noop_state_tracer = std::monostate{};
 
-        EvmcHost<traits> host{
+        StateHost<traits> host{
             call_tracer,
             noop_state_tracer,
             tx_context,
@@ -338,8 +338,9 @@ void run_dipped_into_reserve_test(
             chain_context};
 
         monad::vm::test::TestMessage test_msg_;
-        evmc_message msg{*test_msg_};
-        msg.gas = int64_t{GAS_LIMIT}, msg.recipient = ENTRYPOINT;
+        Message msg{*test_msg_};
+        msg.gas = int64_t{GAS_LIMIT};
+        msg.recipient = ENTRYPOINT;
         msg.sender = BUNDLER;
 
         init_reserve_balance_context<traits>(
@@ -356,16 +357,16 @@ void run_dipped_into_reserve_test(
         auto icode =
             make_shared_intercode(std::span<uint8_t const>{entrypoint_code});
 
-        evmc_status_code expected;
+        CallStatus expected;
         switch (outcome) {
         case WillRevert:
-            expected = EVMC_REVERT;
+            expected = CallStatus::Revert;
             break;
         case WontRevert:
-            expected = EVMC_SUCCESS;
+            expected = CallStatus::Success;
             break;
         case ContractMissing:
-            expected = EVMC_FAILURE;
+            expected = CallStatus::Failure;
             break;
         }
 
@@ -382,7 +383,7 @@ TEST_F(ReserveBalanceEvm, precompile_fallback)
     {
         auto input = std::array<uint8_t, 4>{};
 
-        auto const m = evmc_message{
+        auto const m = Message{
             .gas = 100,
             .recipient = RESERVE_BALANCE_CA,
             .sender = account_a,
@@ -401,7 +402,7 @@ TEST_F(ReserveBalanceEvm, precompile_fallback)
             h.chain_ctx_);
 
         auto const result = h.call(m);
-        EXPECT_EQ(result.status_code, EVMC_REVERT);
+        EXPECT_EQ(result.status_code, CallStatus::Revert);
         EXPECT_EQ(result.gas_left, 0);
         EXPECT_EQ(result.gas_refund, 0);
         EXPECT_EQ(result.output_size, 20);
@@ -415,7 +416,7 @@ TEST_F(ReserveBalanceEvm, precompile_fallback)
     {
         auto input = std::array<uint8_t, 4>{};
 
-        auto const m = evmc_message{
+        auto const m = Message{
             .gas = 99,
             .recipient = RESERVE_BALANCE_CA,
             .sender = account_a,
@@ -434,7 +435,7 @@ TEST_F(ReserveBalanceEvm, precompile_fallback)
             h.chain_ctx_);
 
         auto const result = h.call(m);
-        EXPECT_EQ(result.status_code, EVMC_OUT_OF_GAS);
+        EXPECT_EQ(result.status_code, CallStatus::OutOfGas);
         EXPECT_EQ(result.gas_left, 0);
         EXPECT_EQ(result.gas_refund, 0);
         EXPECT_EQ(result.output_size, 0);
@@ -447,7 +448,7 @@ TEST_F(ReserveBalanceEvm, precompile_dipped_into_reserve_present)
     auto const *s = selector.bytes;
     auto input = std::array<uint8_t, 4>{s[0], s[1], s[2], s[3]};
 
-    auto const m = evmc_message{
+    auto const m = Message{
         .gas = 100,
         .recipient = RESERVE_BALANCE_CA,
         .sender = account_a,
@@ -466,7 +467,7 @@ TEST_F(ReserveBalanceEvm, precompile_dipped_into_reserve_present)
         h.chain_ctx_);
 
     auto const result = h.call(m);
-    EXPECT_EQ(result.status_code, EVMC_SUCCESS);
+    EXPECT_EQ(result.status_code, CallStatus::Success);
     EXPECT_EQ(result.gas_left, 0);
     EXPECT_EQ(result.gas_refund, 0);
     EXPECT_EQ(result.output_size, 32);
@@ -478,7 +479,7 @@ TEST_F(ReserveBalanceEvm, precompile_dipped_into_reserve_oog)
     auto const *s = selector.bytes;
     auto input = std::array<uint8_t, 4>{s[0], s[1], s[2], s[3]};
 
-    auto const m = evmc_message{
+    auto const m = Message{
         .gas = 99,
         .recipient = RESERVE_BALANCE_CA,
         .sender = account_a,
@@ -497,7 +498,7 @@ TEST_F(ReserveBalanceEvm, precompile_dipped_into_reserve_oog)
         h.chain_ctx_);
 
     auto const result = h.call(m);
-    EXPECT_EQ(result.status_code, EVMC_OUT_OF_GAS);
+    EXPECT_EQ(result.status_code, CallStatus::OutOfGas);
     EXPECT_EQ(result.gas_left, 0);
     EXPECT_EQ(result.gas_refund, 0);
     EXPECT_EQ(result.output_size, 0);
@@ -509,7 +510,7 @@ TEST_F(ReserveBalanceEvm, precompile_dipped_into_reserve_with_argument)
     auto const *s = selector.bytes;
     auto input = std::array<uint8_t, 4 + 1>{s[0], s[1], s[2], s[3], 0};
 
-    auto const m = evmc_message{
+    auto const m = Message{
         .gas = 100,
         .recipient = RESERVE_BALANCE_CA,
         .sender = account_a,
@@ -528,7 +529,7 @@ TEST_F(ReserveBalanceEvm, precompile_dipped_into_reserve_with_argument)
         h.chain_ctx_);
 
     auto const result = h.call(m);
-    EXPECT_EQ(result.status_code, EVMC_REVERT);
+    EXPECT_EQ(result.status_code, CallStatus::Revert);
     EXPECT_EQ(result.gas_left, 0);
     EXPECT_EQ(result.gas_refund, 0);
     EXPECT_EQ(result.output_size, 16);
@@ -568,11 +569,12 @@ TYPED_TEST(MonadTraitsTest, reverttransaction_revert)
 template <Traits traits>
     requires is_monad_trait_v<traits>
 void run_check_call_precompile_test(
-    State &state, evmc_message const &msg, evmc_status_code expected_status,
+    State &state, Message const &msg, CallStatus expected_status,
     std::string_view expected_message = "")
 {
     NoopCallTracer call_tracer;
-    auto const result = check_call_precompile<traits>(state, call_tracer, msg);
+    auto const result =
+        check_call_precompile<traits>(state, call_tracer, msg, false);
 
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->status_code, expected_status);
@@ -619,7 +621,7 @@ struct MonadPrecompileTest : public ::MonadTraitsTest<MonadRevisionT>
         authorities};
 
     trace::StateTracer noop_state_tracer = std::monostate{};
-    EvmcHost<MonadTraits<MONAD_NEXT>> h{
+    StateHost<MonadTraits<MONAD_NEXT>> h{
         call_tracer,
         noop_state_tracer,
         EMPTY_TX_CONTEXT,
@@ -639,9 +641,9 @@ TYPED_TEST(
     u32_be const selector = abi_encode_selector("dippedIntoReserve()");
     byte_string const calldata = {selector.bytes, 4};
     // Generates a basic OK message
-    auto const make_msg = [this, &calldata]() -> evmc_message {
-        return evmc_message{
-            .kind = EVMC_CALL,
+    auto const make_msg = [this, &calldata]() -> Message {
+        return Message{
+            .kind = CallKind::Call,
             .flags = 0,
             .gas = 100,
             .recipient = RESERVE_BALANCE_CA,
@@ -655,7 +657,7 @@ TYPED_TEST(
     if constexpr (!TestFixture::Trait::mip_4_active()) {
         NoopCallTracer call_tracer;
         auto const result = check_call_precompile<typename TestFixture::Trait>(
-            this->state, call_tracer, make_msg());
+            this->state, call_tracer, make_msg(), false);
         EXPECT_FALSE(result.has_value());
         return;
     }
@@ -683,25 +685,24 @@ TYPED_TEST(
     // 1. Invocation method is not `CALL`: Reject with message ""
     {
         for (auto const call_kind :
-             {EVMC_CALL,
-              EVMC_DELEGATECALL,
-              EVMC_CALLCODE,
-              EVMC_CREATE,
-              EVMC_CREATE2,
-              EVMC_EOFCREATE}) {
+             {CallKind::Call,
+              CallKind::DelegateCall,
+              CallKind::CallCode,
+              CallKind::Create,
+              CallKind::Create2}) {
 
-            evmc_message msg = make_msg();
+            Message msg = make_msg();
             msg.kind = call_kind;
 
             for (int64_t const gas : std::initializer_list<int64_t>{99, 100}) {
                 msg.gas = gas;
                 for (uint8_t const flags : std::initializer_list<uint8_t>{
                          0u,
-                         static_cast<uint8_t>(EVMC_STATIC),
-                         static_cast<uint8_t>(EVMC_DELEGATED),
-                         static_cast<uint8_t>(EVMC_STATIC) |
-                             static_cast<uint8_t>(EVMC_DELEGATED)}) {
-                    if (call_kind == EVMC_CALL && flags == 0u) {
+                         static_cast<uint8_t>(CallFlags::Static),
+                         static_cast<uint8_t>(CallFlags::Delegated),
+                         static_cast<uint8_t>(CallFlags::Static) |
+                             static_cast<uint8_t>(CallFlags::Delegated)}) {
+                    if (call_kind == CallKind::Call && flags == 0u) {
                         // This is the valid CALL case, which should be
                         // accepted, so skip it in this loop and test it in the
                         // loops below.
@@ -720,7 +721,7 @@ TYPED_TEST(
 
                             run_check_call_precompile_test<
                                 typename TestFixture::Trait>(
-                                this->state, msg, EVMC_REJECTED);
+                                this->state, msg, CallStatus::Rejected);
                         }
                     }
                 }
@@ -730,7 +731,7 @@ TYPED_TEST(
 
     // 2. gas < 100: OOG with message ""
     {
-        evmc_message msg = make_msg();
+        Message msg = make_msg();
         msg.gas = 99;
 
         for (uint256_be_t const value :
@@ -742,14 +743,14 @@ TYPED_TEST(
                 msg.input_size = calldata_variant.size();
 
                 run_check_call_precompile_test<typename TestFixture::Trait>(
-                    this->state, msg, EVMC_OUT_OF_GAS);
+                    this->state, msg, CallStatus::OutOfGas);
             }
         }
     }
 
     // 3. len(calldata) < 4: Reject with message "method not supported"
     {
-        evmc_message msg = make_msg();
+        Message msg = make_msg();
 
         std::array<uint8_t, 3> short3 = {s[0], s[1], s[2]};
         std::array<uint8_t, 2> short2 = {s[0], s[1]};
@@ -771,7 +772,10 @@ TYPED_TEST(
                 msg.value = value;
 
                 run_check_call_precompile_test<typename TestFixture::Trait>(
-                    this->state, msg, EVMC_REVERT, "method not supported");
+                    this->state,
+                    msg,
+                    CallStatus::Revert,
+                    "method not supported");
             }
         }
     }
@@ -779,7 +783,7 @@ TYPED_TEST(
     // Case 4. calldata[:4] != dippedIntoReserve.selector: Reject with message
     // "method not supported"
     {
-        evmc_message msg = make_msg();
+        Message msg = make_msg();
 
         std::array<uint8_t, 4> wrong_selector = {0xFF, 0xFF, 0xFF, 0xFF};
         std::array<uint8_t, 5> wrong_too_long = {s[0], s[1], s[2], 0xFF, 0x00};
@@ -796,7 +800,10 @@ TYPED_TEST(
                 msg.input_data = data;
                 msg.input_size = size;
                 run_check_call_precompile_test<typename TestFixture::Trait>(
-                    this->state, msg, EVMC_REVERT, "method not supported");
+                    this->state,
+                    msg,
+                    CallStatus::Revert,
+                    "method not supported");
             }
         }
     }
@@ -804,7 +811,7 @@ TYPED_TEST(
     // Case 5. calldata[:4] == dippedIntoReserve.selector && value > 0: Reject
     // with message "value is nonzero"
     {
-        evmc_message msg = make_msg();
+        Message msg = make_msg();
         msg.value = 0x01_bytes32;
 
         std::array<uint8_t, 4> selector = {s[0], s[1], s[2], s[3]};
@@ -818,24 +825,24 @@ TYPED_TEST(
             msg.input_data = data;
             msg.input_size = size;
             run_check_call_precompile_test<typename TestFixture::Trait>(
-                this->state, msg, EVMC_REVERT, "value is nonzero");
+                this->state, msg, CallStatus::Revert, "value is nonzero");
         }
     }
 
     // Case 6. calldata[:4] == dippedIntoReserve.selector && len(calldata) > 4:
     // Reject with message "input is invalid"
     {
-        evmc_message msg = make_msg();
+        Message msg = make_msg();
         std::array<uint8_t, 5> too_long = {s[0], s[1], s[2], s[3], 0x00};
         msg.input_data = too_long.data();
         msg.input_size = too_long.size();
         run_check_call_precompile_test<typename TestFixture::Trait>(
-            this->state, msg, EVMC_REVERT, "input is invalid");
+            this->state, msg, CallStatus::Revert, "input is invalid");
     }
 
     // Case 7: A well-formed call that should be accepted.
     {
-        evmc_message msg = make_msg();
+        Message msg = make_msg();
 
         init_reserve_balance_context<MonadTraits<MONAD_NEXT>>(
             this->state,
@@ -854,6 +861,6 @@ TYPED_TEST(
         };
 
         run_check_call_precompile_test<typename TestFixture::Trait>(
-            this->state, msg, EVMC_SUCCESS, expected_message_view);
+            this->state, msg, CallStatus::Success, expected_message_view);
     }
 }

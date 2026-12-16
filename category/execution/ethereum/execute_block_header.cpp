@@ -30,11 +30,13 @@
 #include <category/execution/ethereum/state3/state.hpp>
 #include <category/execution/ethereum/types/incarnation.hpp>
 #include <category/execution/monad/staking/execute_block_prelude.hpp>
+#include <category/vm/evm/call_status.hpp>
 #include <category/vm/evm/explicit_traits.hpp>
 #include <category/vm/evm/traits.hpp>
 
 #include <cstdint>
 #include <span>
+#include <utility>
 
 MONAD_ANONYMOUS_NAMESPACE_BEGIN
 
@@ -88,7 +90,7 @@ void set_beacon_root(
                         MONAD_EXEC_BLOCK_SYSTEM_CALL_END);
             *end_event.payload = monad_exec_block_system_call_end{
                 .gas_used = 0,
-                .evmc_status = EVMC_SUCCESS,
+                .evmc_status = std::to_underlying(CallStatus::Success),
                 .return_length = 0,
                 .num_account_accesses = num_account_accesses};
             exec_recorder->commit(end_event);
@@ -105,14 +107,14 @@ void execute_block_header(
     BlockState &block_state, BlockHeader const &header,
     ExecutionEventRecorder *const exec_recorder)
 {
-    static_assert(traits::evm_rev() >= MONAD_ETH_TANGERINE_WHISTLE);
+    static_assert(traits::evm_rev() >= EvmRevision::TangerineWhistle);
 
     State state{block_state, Incarnation{header.number, 0}};
 
     deploy_block_hash_history_contract<traits>(state);
     set_block_hash_history<traits>(exec_recorder, state, header);
 
-    if constexpr (traits::evm_rev() >= MONAD_ETH_CANCUN) {
+    if constexpr (traits::eip_4788_active()) {
         set_beacon_root(exec_recorder, state, header);
     }
 
