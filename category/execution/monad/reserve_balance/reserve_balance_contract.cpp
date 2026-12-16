@@ -27,7 +27,6 @@
 #include <category/vm/evm/explicit_traits.hpp>
 
 #include <category/vm/evm/traits.hpp>
-#include <evmc/evmc.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -67,7 +66,7 @@ MONAD_ANONYMOUS_NAMESPACE_END
 MONAD_NAMESPACE_BEGIN
 
 ReserveBalanceContract::ReserveBalanceContract(
-    State &state, CallTracerBase &tracer)
+    State &state, CallTracerBase &tracer, bool)
     : state_{state}
     , call_tracer_{tracer}
 {

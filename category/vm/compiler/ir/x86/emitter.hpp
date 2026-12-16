@@ -51,11 +51,6 @@ namespace monad::vm::compiler::native
                 asmjit::BaseEmitter *) override;
         };
 
-        // Arbitrary work threshold for when to emit gas check.
-        // Needs to be big enough to make the gas check insignificant,
-        // and small enough to avoid exploitation of the optimization.
-        static constexpr int64_t STATIC_WORK_GAS_CHECK_THRESHOLD = 1000;
-
         enum class LocationType
         {
             StackOffset,
@@ -266,8 +261,7 @@ namespace monad::vm::compiler::native
         void add_jump_dest(byte_offset);
         [[nodiscard]]
         bool begin_new_block(basic_blocks::Block const &);
-        void gas_decrement_static_work(int64_t);
-        void gas_decrement_unbounded_work(int64_t);
+        void gas_decrement_and_check(int64_t);
         void spill_caller_save_regs(bool spill_avx);
         void spill_all_caller_save_general_regs();
         void spill_avx_reg_range(uint8_t start);
@@ -313,6 +307,7 @@ namespace monad::vm::compiler::native
         void pop();
         void dup(uint8_t dup_index);
         void swap(uint8_t swap_index);
+        void exchange(uint8_t n, uint8_t m);
 
         void lt();
         void gt();
@@ -354,6 +349,7 @@ namespace monad::vm::compiler::native
         void chainid();
         void basefee();
         void blobbasefee();
+        void slotnum();
 
         void calldataload();
 
@@ -632,8 +628,6 @@ namespace monad::vm::compiler::native
         void gas_decrement_no_check(int64_t);
         void gas_decrement_no_check(asmjit::x86::Gpq);
 
-        bool accumulate_static_work(int64_t work_cost);
-
         bool block_prologue(basic_blocks::Block const &);
         template <bool preserve_eflags>
         void adjust_by_stack_delta();
@@ -891,11 +885,11 @@ namespace monad::vm::compiler::native
         void jumpi_keep_fallthrough_stack();
 
         void read_context_address(int32_t offset);
-        void read_evmc_tx_context_address(int32_t offset);
+        void read_tx_context_address(int32_t offset);
         void read_context_word(int32_t offset);
-        void read_evmc_tx_context_word(int32_t offset);
+        void read_tx_context_word(int32_t offset);
         void read_context_uint32_to_word(int32_t offset);
-        void read_evmc_tx_context_uint64_to_word(int32_t offset);
+        void read_tx_context_uint64_to_word(int32_t offset);
 
         void lt(StackElemRef dst, StackElemRef src);
         void slt(StackElemRef dst, StackElemRef src);
@@ -1085,7 +1079,9 @@ namespace monad::vm::compiler::native
             load_bounded_le_handlers_;
         std::vector<std::pair<asmjit::Label, std::string>> debug_messages_;
         uint32_t exponential_constant_fold_counter_;
-        int64_t accumulated_static_work_;
+        // Largest memory end `touch_memory` has checked on every path to the
+        // current instruction.
+        int32_t touched_memory_end_;
         std::unique_ptr<int32_t[]> final_stack_dep_counts_;
     };
 }

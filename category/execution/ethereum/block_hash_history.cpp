@@ -26,11 +26,11 @@
 #include <category/execution/ethereum/event/exec_event_recorder.hpp>
 #include <category/execution/ethereum/event/record_block_events.hpp>
 #include <category/execution/ethereum/state3/state.hpp>
+#include <category/vm/evm/call_status.hpp>
 #include <category/vm/evm/explicit_traits.hpp>
 
-#include <evmc/evmc.h>
-
 #include <cstdint>
+#include <utility>
 
 MONAD_ANONYMOUS_NAMESPACE_BEGIN
 using literals::operator""_bytes32;
@@ -52,7 +52,7 @@ MONAD_NAMESPACE_BEGIN
 template <Traits traits>
 void deploy_block_hash_history_contract(State &state)
 {
-    if constexpr (traits::evm_rev() < MONAD_ETH_PRAGUE) {
+    if constexpr (!traits::eip_2935_active()) {
         return;
     }
 
@@ -67,8 +67,10 @@ void deploy_block_hash_history_contract(State &state)
         state.set_nonce(BLOCK_HISTORY_ADDRESS, 1);
     }
 
+    // Monad-only workaround, not a feature: MONAD_FOUR deployed bad code and
+    // MONAD_SIX overwrites it, so this compares the revision directly.
     if constexpr (is_monad_trait_v<traits>) {
-        if constexpr (traits::eip_2935_active()) {
+        if constexpr (traits::monad_rev() >= MONAD_SIX) {
             if (MONAD_UNLIKELY(
                     state.get_code_hash(BLOCK_HISTORY_ADDRESS) !=
                     BLOCK_HISTORY_CODE_HASH)) {
@@ -87,6 +89,12 @@ void set_block_hash_history(
 {
     if constexpr (!traits::eip_2935_active()) {
         return;
+    }
+
+    if constexpr (is_monad_trait_v<traits>) {
+        if constexpr (traits::monad_rev() < MONAD_SIX) {
+            return;
+        }
     }
 
     if (MONAD_UNLIKELY(!header.number)) {
@@ -129,7 +137,7 @@ void set_block_hash_history(
                     MONAD_EXEC_BLOCK_SYSTEM_CALL_END);
             *end_event.payload = monad_exec_block_system_call_end{
                 .gas_used = 0,
-                .evmc_status = EVMC_SUCCESS,
+                .evmc_status = std::to_underlying(CallStatus::Success),
                 .return_length = 0,
                 .num_account_accesses = num_account_accesses};
             exec_recorder->commit(end_event);
