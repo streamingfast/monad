@@ -5,6 +5,10 @@ Monad execution client with the block system call events the Firehose tracer rea
 only the fork's own releases (the `*-fh*` tags); upstream changes are covered by the
 [upstream releases](https://github.com/category-labs/monad/releases).
 
+## v0.17.1-fh3.1-3
+
+* Fix the `monad-execution` Docker image workflow failing at `Setup Docker Buildx` with `unauthorized: incorrect username or password`: log in to Docker Hub before pulling the BuildKit image. No `v0.17.1-fh3.1-2` image was published. The binaries are unchanged.
+
 ## v0.17.1-fh3.1-2
 
 * Fix `monad-execution` Docker image build for the v0.17 build layout: the fork's precompiled header list still included `<evmc/evmc.h>`, which upstream v0.17 no longer exposes to production targets, so no `v0.17.1-fh3.1` image was published. The binaries are unchanged.
