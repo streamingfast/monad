@@ -5,6 +5,11 @@ Monad execution client with the block system call events the Firehose tracer rea
 only the fork's own releases (the `*-fh*` tags); upstream changes are covered by the
 [upstream releases](https://github.com/category-labs/monad/releases).
 
+## v0.17.1-fh3.1-2
+
+* Fix `monad-execution` Docker image build for the v0.17 build layout: the fork's precompiled header list still included `<evmc/evmc.h>`, which upstream v0.17 no longer exposes to production targets, so no `v0.17.1-fh3.1` image was published. The binaries are unchanged.
+* The Docker build now fails immediately when the compile step fails, instead of surfacing later as a missing `COPY` source, and retries `apt-get update` on Ubuntu mirror sync errors.
+
 ## v0.17.1-fh3.1
 
 * Bumped to [v0.17.1](https://github.com/category-labs/monad/releases/tag/v0.17.1), skipping the unreleased `v0.16.6` and `v0.17.0`.
