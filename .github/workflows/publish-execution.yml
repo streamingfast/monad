@@ -3,9 +3,7 @@ name: Build and Push monad-execution Image
 on:
   push:
     branches:
-      - main
-      - feature/add-sys-calls
-      - release/0.x
+      - 'release/**'
     tags:
       # Firehose release tags: v0.15.2-fh3.0 (full protocol), older v*-fh,
       # and respins like v0.15.2-fh3.0-1. Downstream (sf-operator) pins the
@@ -26,7 +24,7 @@ concurrency:
 
 jobs:
   build-and-push:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.repository == 'streamingfast/monad' && 'sf-ubuntu-24.04-16core' || 'ubuntu-24.04' }}
 
     permissions:
       contents: read
@@ -74,16 +72,19 @@ jobs:
       - name: Expose GitHub Actions cache runtime
         uses: crazy-max/ghaction-github-runtime@v3
 
-      - name: Free up disk space
+      # Only the ubuntu-24.04 fallback (forks) is disk constrained.
+      - name: Free up disk space (fallback runner only)
+        if: github.repository != 'streamingfast/monad'
         run: |
-          # Remove unnecessary packages to free up space
           sudo rm -rf /usr/share/dotnet
           sudo rm -rf /usr/local/lib/android
           sudo rm -rf /opt/ghc
           sudo rm -rf /opt/hostedtoolcache/CodeQL
           sudo rm -rf /opt/az
           sudo docker system prune -af
-          df -h
+
+      - name: Show disk space
+        run: df -h
 
       - name: Configure hugepages (required for build)
         run: |
