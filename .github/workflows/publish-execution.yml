@@ -72,6 +72,17 @@ jobs:
       - name: Expose GitHub Actions cache runtime
         uses: crazy-max/ghaction-github-runtime@v3
 
+      # Only the ubuntu-24.04 fallback (forks) is disk constrained.
+      - name: Free up disk space (fallback runner only)
+        if: github.repository != 'streamingfast/monad'
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /opt/az
+          sudo docker system prune -af
+
       - name: Show disk space
         run: df -h
 
