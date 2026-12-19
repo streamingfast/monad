@@ -49,8 +49,7 @@ jobs:
           paths=$(git ls-tree HEAD third_party/ | awk '$2 == "commit" {print $4}' \
             | grep -v -e '^third_party/ethereum-tests$' -e '^third_party/monad-execution-specs$')
           git submodule update --init --depth 1 --jobs 8 -- $paths
-          git -C third_party/silkpre submodule update --init --depth 1 --jobs 2 -- \
-            third_party/libff third_party/secp256k1
+          git -C third_party/silkpre submodule update --init --depth 1 --jobs 2
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
