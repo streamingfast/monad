@@ -34,8 +34,23 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # `submodules: recursive` fetches every submodule and all their nested
+      # ones, including the huge test-only ethereum-tests and
+      # monad-execution-specs (which nests ethereum/tests again). The image
+      # build (`runner` stage: monad, monad-cli, monad-mpt) needs neither:
+      #   - ethereum-tests: only read at test run time, never at build time.
+      #   - monad-execution-specs: only built with MONAD_COMPILER_TESTING
+      #     (off) and by the `base_vm_test` Dockerfile stage (not used here).
+      # Of the nested submodules only silkpre's libff and secp256k1 are
+      # built; immer, cthash and c-kzg-4844 nest docs/test dependencies.
+      - name: Checkout required submodules
+        run: |
+          paths=$(git ls-tree HEAD third_party/ | awk '$2 == "commit" {print $4}' \
+            | grep -v -e '^third_party/ethereum-tests$' -e '^third_party/monad-execution-specs$')
+          git submodule update --init --depth 1 --jobs 8 -- $paths
+          git -C third_party/silkpre submodule update --init --depth 1 --jobs 2 -- \
+            third_party/libff third_party/secp256k1
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
